@@ -33,8 +33,38 @@ python3 housesigma_downloader.py "https://housesigma.com/..."
 
 - `-o, --output`: Specify output directory (default: `properties`)
 
-### Example
+### Login for Protected Content
 
+Some property information on HouseSigma is behind a login wall. To access this data:
+
+**Recommended Method: Manual Login + Session Save**
+
+1. Run the manual login helper:
+   ```bash
+   python3 manual_login.py
+   ```
+
+2. A browser window will open on the signup/login page. Log in using:
+   - Your email and password, OR
+   - "Sign in with Google"
+
+3. Once you're logged in, press ENTER in the terminal
+
+4. Your session is saved and will be reused automatically!
+
+5. Now you can run the downloader normally:
+   ```bash
+   python3 housesigma_downloader.py "https://housesigma.com/..."
+   ```
+
+The saved session will persist and be reused for future runs. If you get logged out, just run `manual_login.py` again.
+
+**Session Persistence:**
+After the first successful login, the tool saves your session to `.sessions/housesigma_state.json`. Subsequent runs will reuse this session, so you don't need to provide credentials every time.
+
+### Examples
+
+**Basic usage (no login required):**
 ```bash
 python3 housesigma_downloader.py "https://housesigma.com/on/city-real-estate/123-street-name/home/xxxxx?id_listing=xxxxx" -o my_properties
 ```

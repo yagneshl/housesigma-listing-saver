@@ -18,8 +18,11 @@ from pathlib import Path
 from playwright.async_api import async_playwright
 
 class HouseSigmaDownloader:
-    def __init__(self, output_dir="properties"):
+    def __init__(self, output_dir="properties", session_dir=".sessions"):
         self.output_dir = Path(output_dir)
+        self.session_dir = Path(session_dir)
+        self.session_dir.mkdir(exist_ok=True)
+        self.session_file = self.session_dir / "housesigma_state.json"
 
     def sanitize_filename(self, name):
         """Sanitize a string for use as a filename."""
@@ -36,21 +39,83 @@ class HouseSigmaDownloader:
                 return line
         return "Unknown Address"
 
+    async def check_login_required(self, page):
+        """Check if the page requires login."""
+        try:
+            await page.wait_for_load_state('domcontentloaded', timeout=5000)
+
+            # Check if page content is hidden/limited (sign of needing login)
+            body_text = await page.evaluate('() => document.body.innerText')
+
+            # Check for specific text that indicates content is hidden behind login
+            if 'Login Required' in body_text or 'require you to be signed in' in body_text:
+                return True
+
+            # If we got here and have decent content, assume we're logged in
+            return False
+
+        except:
+            return False
+
     async def download_property(self, url):
         """Download property details from a HouseSigma URL."""
         print(f"Fetching: {url}")
 
         async with async_playwright() as p:
             browser = await p.chromium.launch(headless=True)
-            context = await browser.new_context(
-                user_agent='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
-                viewport={'width': 1920, 'height': 1080}
-            )
+
+            # Load previous session if available
+            context = None
+            if self.session_file.exists():
+                print("Loading saved session...")
+                try:
+                    context = await browser.new_context(
+                        user_agent='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
+                        viewport={'width': 1920, 'height': 1080},
+                        storage_state=str(self.session_file)
+                    )
+                except Exception as e:
+                    print(f"Could not load session: {e}")
+                    context = None
+
+            if context is None:
+                context = await browser.new_context(
+                    user_agent='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
+                    viewport={'width': 1920, 'height': 1080}
+                )
+
             page = await context.new_page()
 
             # Navigate to page
             await page.goto(url, wait_until='domcontentloaded', timeout=30000)
             await asyncio.sleep(3)
+
+            # Check if we were redirected
+            actual_url = page.url
+            if actual_url != url:
+                print(f"Redirected to: {actual_url}")
+
+            # Check if login is required
+            login_needed = await self.check_login_required(page)
+
+            if login_needed:
+                print()
+                print("=" * 60)
+                print("LOGIN REQUIRED")
+                print("=" * 60)
+                print()
+                print("This content requires you to be logged in to HouseSigma.")
+                print()
+                print("Please run the manual login helper first:")
+                print()
+                print("  python3 manual_login.py")
+                print()
+                print("This will open a browser where you can log in with your")
+                print("credentials or Google. Your session will be saved and")
+                print("reused automatically.")
+                print("=" * 60)
+                print()
+                raise Exception("Login required. Run 'python3 manual_login.py' first.")
 
             # Try to click "See all X photos" to load all images
             try:
